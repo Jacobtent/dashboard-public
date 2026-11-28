@@ -1,13 +1,12 @@
 //grab US map 
 const map = {map:"https://cdn.jsdelivr.net/npm/us-atlas@3/states-albers-10m.json"}
 
-//set width, height, etc. 
+//set width, height
 const width  = 1500;
 const height = 1000;
 
 //select svg
 const svg  = d3.select("svg")
-        //.attr("viewBox", "0 0 1000 1000")
         .attr("width", width)
         .attr("height", height)
         .attr("viewBox", `-40 -20 ${width} ${height}`)
@@ -43,8 +42,6 @@ const g = {
 const tooltip = d3.select("body")
   .append("div")
   .attr("class", "tooltip");  
-//d3.select(".tooltip");
-console.log("tooltip", tooltip)
 
 //title
 svg.append("text")
