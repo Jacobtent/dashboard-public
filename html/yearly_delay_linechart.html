@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+  <html>
+    <head>
+        <meta charset="utf-8">
+        <title> Average Arrival Delay in Minutes by Month </title>
+        <script src="https://d3js.org/d3.v7.js"></script>
+
+        <style>
+          /* Page layout*/
+          body {
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+            background: #f9f9f9;
+            color: #191919;
+            margin: 0;
+            padding: 32px;
+          }
+          .card {
+            background: #ffffff;
+            max-width: 960px;
+            margin: 0 auto;
+            padding: 24px 28px;
+            border-radius: 10px;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+          }
+          h2 { margin: 0 0 16px; font-size: 20px; }
+
+          /* Dropdown row*/
+          .controls { display: flex; gap: 20px; flex-wrap: wrap; margin-bottom: 8px; }
+          .controls label { display: flex; flex-direction: column; font-size: 12px; color: #666; gap: 4px; }
+          .controls select {
+            font-size: 14px; padding: 6px 8px; min-width: 200px;
+            border: 1px solid #ccc; border-radius: 6px; background: #fff;
+          }
+
+          /* Chart pieces */
+          .axis text { font-size: 12px; fill: #666; }
+          .axis path, .axis line { stroke: #ccc; }
+          .grid line { stroke: #eee; }
+          .grid path { display: none; }
+          .axis-title { font-size: 12px; fill: #666; }
+          .zero-line { stroke: #999; stroke-dasharray: 3 3; }
+          .year-line { fill: none; stroke-width: 2.5; transition: opacity 0.2s; }
+
+          /* Legend (right of the plot)*/
+          .legend-title { font-size: 12px; fill: #666; font-weight: 600; }
+          .legend-item { cursor: pointer; }
+          .legend-item text { font-size: 13px; fill: #191919; }
+          .legend-item.off { opacity: 0.3; }
+
+          /* Hover tooltip */
+          .tooltip {
+            position: absolute; pointer-events: none; opacity: 0;
+            background: #fff; border: 1px solid #ddd; border-radius: 6px;
+            padding: 8px 10px; font-size: 12px; box-shadow: 0 2px 6px rgba(0,0,0,0.12);
+          }
+          .tooltip table { border-collapse: collapse; }
+          .tooltip td { padding: 1px 6px; }
+          .tooltip td.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+          .no-data { fill: #666; font-size: 14px; }
+        </style>
+    </head>
+
+    <body>
+
+      <div class="card">
+        <h2>Average Arrival Delay in Minutes by Month</h2>
+
+        <!-- Dropdowns-->
+        <div class="controls">
+          <label>Region
+            <select id="region-select"></select>
+          </label>
+          <label>Airline
+            <select id="airline-select"></select>
+          </label>
+        </div>
+
+        <div id="chart"></div>
+      </div>
+
+      <div class="tooltip" id="tooltip"></div>
+
+      <script>
+        // 1. SETTINGS
+        const DATA_FILE    = "data/delay_by_month.csv";   // pre-aggregated in Python
+        const CARRIER_FILE = "data/carriers.csv";         // carrier code
+
+        // One color per year from colorblind-friendly palette
+        const YEAR_COLORS = {
+          2020: "#000000",   // black
+          2021: "#E69F00",   // orange
+          2022: "#56B4E9",   // sky blue
+          2023: "#009E73",   // green
+          2024: "#0072B2",   // dark blue
+          2025: "#D55E00",   // vermillion (red-orange)
+          2026: "#CC79A7",   // pink
+        };
+        const YEARS = Object.keys(YEAR_COLORS).map(Number);
+        const color = yr => YEAR_COLORS[yr];
+
+        const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+
+        // Average arrival delay = total delay minutes / flights that arrived
+        const avgDelay = rows => d3.sum(rows, d => d.ARR_DELAY_TOTAL) / d3.sum(rows, d => d.COMPLETED);
+
+        // Chart size and margins
+        const width  = 900;
+        const height = 420;
+        const margin = { top: 16, right: 100, bottom: 48, left: 64 };
+        const innerW = width  - margin.left - margin.right;
+        const innerH = height - margin.top  - margin.bottom;
+
+        // 2. Build SVG
+        const svg = d3.select("#chart")
+          .append("svg")
+          .attr("viewBox", `0 0 ${width} ${height}`)   // scales to the card width
+          .style("width", "100%");
+
+        const g = svg.append("g").attr("transform", `translate(${margin.left},${margin.top})`);
+
+        // x = month
+        const x = d3.scalePoint().domain(d3.range(1, 13)).range([0, innerW]).padding(0.3);
+        // y = average delay in minutes
+        const y = d3.scaleLinear().range([innerH, 0]);
+
+        // Layers, back to front
+        const gridG  = g.append("g").attr("class", "grid");
+        const zeroLn = g.append("line").attr("class", "zero-line").attr("x1", 0).attr("x2", innerW);
+        const xAxisG = g.append("g").attr("class", "axis").attr("transform", `translate(0,${innerH})`);
+        const yAxisG = g.append("g").attr("class", "axis");
+        const linesG = g.append("g");
+        const hoverG = g.append("g").style("display", "none");
+        const noData = g.append("text").attr("class", "no-data")
+          .attr("x", innerW / 2).attr("y", innerH / 2).attr("text-anchor", "middle");
+
+        // Hover
+        const overlay = g.append("rect")
+          .attr("width", innerW).attr("height", innerH)
+          .attr("fill", "none").attr("pointer-events", "all");
+
+        // Legend
+        const legendG = g.append("g").attr("transform", `translate(${innerW + 24}, 0)`);
+
+        // Axis titles
+        g.append("text").attr("class", "axis-title")
+          .attr("x", innerW / 2).attr("y", innerH + 40).attr("text-anchor", "middle")
+          .text("Month");
+        g.append("text").attr("class", "axis-title")
+          .attr("transform", "rotate(-90)")
+          .attr("x", -innerH / 2).attr("y", -48).attr("text-anchor", "middle")
+          .text("Average Arrival Delay (Minutes)");
+
+        // X axis
+        xAxisG.call(d3.axisBottom(x).tickFormat(m => MONTHS[m - 1]));
+
+        // Vertical crosshair line for hover
+        const crosshair = hoverG.append("line")
+          .attr("y1", 0).attr("y2", innerH).attr("stroke", "#999").attr("stroke-width", 1);
+
+        const tooltip = d3.select("#tooltip");
+
+        // 3. Load data and dropdowns
+        Promise.all([
+          d3.csv(DATA_FILE, d3.autoType),
+          d3.csv(CARRIER_FILE),
+        ]).then(([rows, carriers]) => {
+
+          // Only keep years from the list that actually exist in the data
+          const years = YEARS.filter(yr => rows.some(d => d.YEAR === yr));
+
+          // Track which years are switched on
+          const visibleYears = new Set(years);
+
+          // Fill the Region dropdown
+          const regions = Array.from(new Set(rows.map(d => d.REGION))).sort();
+          d3.select("#region-select")
+            .selectAll("option")
+            .data(["All", ...regions])
+            .join("option")
+            .attr("value", d => d)
+            .text(d => d === "All" ? "All regions" : d);
+
+          // Fill the Airline dropdown
+          const carrierName = new Map(carriers.map(c => [c.CARRIER, c.CARRIER_NAME]));
+          const carrierCodes = Array.from(new Set(rows.map(d => d.CARRIER)))
+            .sort((a, b) => d3.ascending(carrierName.get(a), carrierName.get(b)));
+          d3.select("#airline-select")
+            .selectAll("option")
+            .data(["All", ...carrierCodes])
+            .join("option")
+            .attr("value", d => d)
+            .text(d => d === "All" ? "All airlines" : `${carrierName.get(d)} (${d})`);
+
+          // Build the legend
+          legendG.append("text").attr("class", "legend-title").attr("y", 4).text("Year");
+
+          const legendItems = legendG.selectAll(".legend-item")
+            .data(years)
+            .join("g")
+            .attr("class", "legend-item")
+            .attr("transform", (d, i) => `translate(0, ${24 + i * 24})`)
+            // Click a year to hide or show its line
+            .on("click", (event, yr) => {
+              visibleYears.has(yr) ? visibleYears.delete(yr) : visibleYears.add(yr);
+              update();
+            })
+            // Hover a year to highlight its line and fade the rest
+            .on("mouseenter", (event, yr) => {
+              linesG.selectAll(".year-line")
+                .style("opacity", s => s.year === yr ? 1 : 0.12)
+                .attr("stroke-width", s => s.year === yr ? 3.5 : 2.5);
+            })
+            .on("mouseleave", () => {
+              linesG.selectAll(".year-line").style("opacity", 1).attr("stroke-width", 2.5);
+            });
+
+          // Invisible box behind each item so the whole row is easy to click
+          legendItems.append("rect")
+            .attr("x", -4).attr("y", -10).attr("width", 70).attr("height", 20)
+            .attr("fill", "transparent");
+          // Colored line swatch
+          legendItems.append("line")
+            .attr("x1", 0).attr("x2", 22).attr("y1", 0).attr("y2", 0)
+            .attr("stroke", d => color(d)).attr("stroke-width", 3);
+          // Year label
+          legendItems.append("text")
+            .attr("x", 30).attr("dy", "0.35em")
+            .text(d => d);
+
+          // Redraw whenever a dropdown changes
+          d3.selectAll("#region-select, #airline-select").on("change", update);
+
+          // 4. Update filter -> re-aggregate -> redraw
+          function update() {
+            const region  = d3.select("#region-select").property("value");
+            const airline = d3.select("#airline-select").property("value");
+
+            // 4a. Keep only rows that match the dropdowns
+            const filtered = rows.filter(d =>
+              (region  === "All" || d.REGION  === region) &&
+              (airline === "All" || d.CARRIER === airline)
+            );
+
+            // 4b. Combine rows into one value per year per month
+            const byYear = d3.rollup(
+              filtered,
+              v => ({ value: avgDelay(v), flights: d3.sum(v, d => d.FLIGHTS) }),
+              d => d.YEAR,
+              d => d.MONTH
+            );
+
+            // 4c. Shape it for drawing
+            const series = years.map(yr => ({
+              year: yr,
+              points: d3.range(1, 13).map(m => {
+                const cell = byYear.get(yr)?.get(m);
+                return { month: m, value: cell ? cell.value : null, flights: cell ? cell.flights : 0 };
+              }),
+            }));
+            const shown = series.filter(s => visibleYears.has(s.year));
+
+            // 4d. Y scale fits the visible data
+            const values = shown.flatMap(s => s.points.map(p => p.value)).filter(v => v != null);
+            noData.text(values.length ? "" : "No flights match this selection");
+            const [lo, hi] = d3.extent([0, ...values]);
+            y.domain([lo, hi]).nice();
+
+            // 4e. Axes, gridlines, zero line
+            yAxisG.transition().duration(500).call(d3.axisLeft(y).ticks(6));
+            gridG.transition().duration(500)
+              .call(d3.axisLeft(y).ticks(6).tickSize(-innerW).tickFormat(""));
+            zeroLn.transition().duration(500).attr("y1", y(0)).attr("y2", y(0));
+
+            // 4f. Lines: D3 data join, one <path> per visible year
+            const line = d3.line()
+              .defined(p => p.value != null)        // leave a gap where a month has no data
+              .x(p => x(p.month))
+              .y(p => y(p.value));
+
+            linesG.selectAll(".year-line")
+              .data(shown, s => s.year)              // key = year, so colors stay with years
+              .join(
+                enter => enter.append("path").attr("class", "year-line")
+                  .attr("stroke", s => color(s.year))
+                  .attr("d", s => line(s.points)),
+                update => update,
+                exit => exit.remove()
+              )
+              .transition().duration(500)
+              .attr("d", s => line(s.points));
+
+            // 4g. Dim legend entries for hidden years
+            legendItems.classed("off", yr => !visibleYears.has(yr));
+
+            // 4h. Hover
+            overlay.on("mousemove", event => {
+              const [mx] = d3.pointer(event, g.node());
+              const month = x.domain().reduce((a, b) =>
+                Math.abs(x(b) - mx) < Math.abs(x(a) - mx) ? b : a);
+
+              const atMonth = shown
+                .map(s => ({ year: s.year, ...s.points[month - 1] }))
+                .filter(p => p.value != null)
+                .sort((a, b) => b.year - a.year);
+              if (!atMonth.length) return;
+
+              hoverG.style("display", null);
+              crosshair.attr("x1", x(month)).attr("x2", x(month));
+              hoverG.selectAll("circle")
+                .data(atMonth, p => p.year)
+                .join("circle")
+                .attr("r", 4).attr("cx", x(month)).attr("cy", p => y(p.value))
+                .attr("fill", p => color(p.year)).attr("stroke", "#fff").attr("stroke-width", 2);
+
+              tooltip.style("opacity", 1)
+                .style("left", `${event.pageX + 14}px`)
+                .style("top",  `${event.pageY - 14}px`)
+                .html(`<strong>${MONTHS[month - 1]}</strong>
+                  <table>${atMonth.map(p => `
+                    <tr>
+                      <td><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${color(p.year)}"></span></td>
+                      <td>${p.year}</td>
+                      <td class="num">${p.value.toFixed(1)} min</td>
+                      <td class="num" style="color:#666">${d3.format(",")(p.flights)} flights</td>
+                    </tr>`).join("")}
+                  </table>`);
+            });
+            overlay.on("mouseleave", () => {
+              hoverG.style("display", "none");
+              tooltip.style("opacity", 0);
+            });
+          }
+
+          update();   // first draw
+        }).catch(err => {
+          console.error("Data failed to load:", err);
+          d3.select("#chart").append("p")
+            .text("Could not load the data. Open this page with python -m http.server.");
+        });
+      </script>
+
+    </body>
+  </html>
