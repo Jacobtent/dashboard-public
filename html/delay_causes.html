@@ -1,0 +1,270 @@
+
+<!DOCTYPE html>
+  <html>
+    <head>
+        <meta charset="utf-8">
+        <title> Comparison of Delay Causes </title>
+        <script src="https://d3js.org/d3.v7.js"></script>
+
+        <style>
+            body {
+                font-family: Arial, sans-serif;
+                background-color: #f9f9f9;
+                padding: 20px;
+            }
+
+            select {
+                padding: 5px;
+                margin-right: 20px;
+            }
+
+            svg {
+                background-color: white;
+                max-width: 100%;
+                height: auto;
+            }
+
+            .bar-chart rect:hover {
+                opacity: 0.7;
+            }
+        </style>
+    </head>
+
+    <body>
+      <h2>Comparison of Delay Causes across Locations</h2>
+
+      <label for="state">State:</label>
+      <select id="state"></select>
+
+      <label for="airport">Origin Airport:</label>
+      <select id="airport"></select>
+
+      <label for="year">Year:</label>
+      <select id="year"></select>
+
+      <div id="chart"></div>
+
+      <script>
+        const width = 1100;
+        const height = 450;
+        const margin = {top: 60, right: 30, bottom: 60, left: 90};
+
+        const causes = [
+            "Airline Operations",
+            "Extreme Weather",
+            "Airspace System (NAS)",
+            "Security",
+            "Late Arriving Aircraft"
+        ];
+
+        const columns = [
+            "CARRIER_DELAY",
+            "WEATHER_DELAY",
+            "NAS_DELAY",
+            "SECURITY_DELAY",
+            "LATE_AIRCRAFT_DELAY"
+        ];
+
+        const locations = ["United States", "State", "Airport"];
+
+        const svg = d3.select("#chart")
+            .append("svg")
+            .attr("width", width)
+            .attr("height", height)
+            .attr("viewBox", `0 0 ${width} ${height}`);
+
+        const x = d3.scaleBand()
+            .domain(causes)
+            .range([margin.left, width - margin.right])
+            .padding(0.2);
+
+        const xLocation = d3.scaleBand()
+            .domain(locations)
+            .range([0, x.bandwidth()])
+            .padding(0.1);
+
+        const y = d3.scaleLinear()
+            .range([height - margin.bottom, margin.top]);
+
+        const color = d3.scaleOrdinal()
+            .domain(locations)
+            .range(["steelblue", "orange", "seagreen"]);
+
+        svg.append("g")
+            .attr("transform", `translate(0, ${height - margin.bottom})`)
+            .call(d3.axisBottom(x));
+
+        const yAxis = svg.append("g")
+            .attr("transform", `translate(${margin.left}, 0)`);
+
+        const barGroup = svg.append("g")
+            .attr("class", "bar-chart");
+
+        svg.append("text")
+            .attr("x", width / 2)
+            .attr("y", height - 15)
+            .attr("text-anchor", "middle")
+            .text("Delay Cause");
+
+        svg.append("text")
+            .attr("transform", "rotate(-90)")
+            .attr("x", -height / 2)
+            .attr("y", 20)
+            .attr("text-anchor", "middle")
+            .text("Average Accumulated Delay (min per record)");
+
+        const legend = svg.append("g")
+            .attr("class", "legend");
+
+        locations.forEach((location, i) => {
+            legend.append("rect")
+                .attr("x", margin.left + i * 150)
+                .attr("y", 15)
+                .attr("width", 15)
+                .attr("height", 15)
+                .attr("fill", color(location));
+
+            legend.append("text")
+                .attr("x", margin.left + i * 150 + 20)
+                .attr("y", 27)
+                .attr("font-size", 12)
+                .text(location);
+        });
+
+        d3.csv("data/delay_causes.csv", d3.autoType).then(data => {
+
+            const states = Array.from(new Set(data.map(d => d.ORIGIN_STATE_ABR))).sort();
+            const years = Array.from(new Set(data.map(d => d.YEAR))).sort();
+
+            d3.select("#state")
+                .selectAll("option")
+                .data(states)
+                .join("option")
+                .attr("value", d => d)
+                .text(d => d);
+
+            d3.select("#year")
+                .selectAll("option")
+                .data(["All", ...years])
+                .join("option")
+                .attr("value", d => d)
+                .text(d => {
+                    if (d === "All") return "All years";
+                    if (d === 2026) return "2026 (Jan-Jul)";
+                    return d;
+                });
+
+            d3.select("#state").property("value", "VA");
+
+            function updateAirports() {
+                const state = d3.select("#state").property("value");
+
+                const stateData = data.filter(d =>
+                    d.ORIGIN_STATE_ABR === state
+                );
+
+                const airports = Array.from(new Set(stateData.map(d => d.ORIGIN))).sort();
+
+                d3.select("#airport")
+                    .selectAll("option")
+                    .data(airports)
+                    .join("option")
+                    .attr("value", d => d)
+                    .text(d => {
+                        const airport = stateData.find(row => row.ORIGIN === d);
+                        return `${airport.city_name} (${d})`;
+                    });
+
+                if (airports.includes("RIC")) {
+                    d3.select("#airport").property("value", "RIC");
+                } else {
+                    d3.select("#airport").property("value", airports[0]);
+                }
+            }
+
+            function update() {
+                const state = d3.select("#state").property("value");
+                const airport = d3.select("#airport").property("value");
+                const year = d3.select("#year").property("value");
+
+                const nationalData = data.filter(d =>
+                    year === "All" || d.YEAR === Number(year)
+                );
+
+                const stateData = nationalData.filter(d =>
+                    d.ORIGIN_STATE_ABR === state
+                );
+
+                const airportData = stateData.filter(d =>
+                    d.ORIGIN === airport
+                );
+
+                const groups = [nationalData, stateData, airportData];
+                const delayData = [];
+
+                groups.forEach((rows, i) => {
+                    const count = d3.sum(rows, d => d.records);
+
+                    if (count > 0) {
+                        causes.forEach((cause, j) => {
+                            const total = d3.sum(rows, d => d[columns[j]]);
+
+                            delayData.push({
+                                cause: cause,
+                                location: locations[i],
+                                average: total / count,
+                                records: count
+                            });
+                        });
+                    }
+                });
+
+                y.domain([0, d3.max(delayData, d => d.average) || 1])
+                    .nice();
+
+                yAxis.call(d3.axisLeft(y));
+
+                const bars = barGroup.selectAll("rect")
+                    .data(delayData)
+                    .join("rect")
+                    .attr("x", d => x(d.cause) + xLocation(d.location))
+                    .attr("y", d => y(d.average))
+                    .attr("width", xLocation.bandwidth())
+                    .attr("height", d => height - margin.bottom - y(d.average))
+                    .attr("fill", d => color(d.location));
+
+                bars.selectAll("title")
+                    .data(d => [d])
+                    .join("title")
+                    .text(d => {
+                        let location = d.location;
+
+                        if (location === "State") {
+                            location = state;
+                        } else if (location === "Airport") {
+                            location = `${airportData[0].city_name} (${airport})`;
+                        }
+
+                        return `${location} - ${d.cause}\nAverage delay: ${d.average.toFixed(1)} min per record\nRecords: ${d.records.toLocaleString()}`;
+                    });
+            }
+
+            d3.select("#state").on("change", () => {
+                updateAirports();
+                update();
+            });
+
+            d3.select("#airport").on("change", update);
+            d3.select("#year").on("change", update);
+
+            updateAirports();
+            update();
+
+        }).catch(error => {
+            console.log("Error loading data:", error);
+        });
+      </script>
+
+
+    </body>
+  </html>

@@ -1,0 +1,227 @@
+
+<!DOCTYPE html>
+  <html>
+    <head>
+        <meta charset="utf-8">
+        <title> Arrival Delay Percentage by Airline </title>
+        <script src="https://d3js.org/d3.v7.js"></script>
+
+        <style>
+            body {
+                font-family: Arial, sans-serif;
+                background-color: #f9f9f9;
+                padding: 20px;
+            }
+
+            select {
+                padding: 5px;
+                margin-right: 20px;
+            }
+
+            svg {
+                background-color: white;
+                max-width: 100%;
+                height: auto;
+            }
+
+            .bar-chart rect:hover {
+                opacity: 0.7;
+            }
+        </style>
+    </head>
+
+    <body>
+      <h2>Arrival Delay Percentage by Airline</h2>
+
+      <label for="state">State:</label>
+      <select id="state"></select>
+
+      <label for="airport">Origin Airport:</label>
+      <select id="airport"></select>
+
+      <label for="year">Year:</label>
+      <select id="year"></select>
+
+      <div id="chart"></div>
+
+      <script>
+        const width = 1000;
+        const height = 550;
+        const margin = {top: 30, right: 30, bottom: 200, left: 100};
+
+        const svg = d3.select("#chart")
+            .append("svg")
+            .attr("width", width)
+            .attr("height", height)
+            .attr("viewBox", `0 0 ${width} ${height}`);
+
+        const x = d3.scaleBand()
+            .range([margin.left, width - margin.right])
+            .padding(0.2);
+
+        const y = d3.scaleLinear()
+            .range([height - margin.bottom, margin.top]);
+
+        const xAxis = svg.append("g")
+            .attr("transform", `translate(0, ${height - margin.bottom})`);
+
+        const yAxis = svg.append("g")
+            .attr("transform", `translate(${margin.left}, 0)`);
+
+        const barGroup = svg.append("g")
+            .attr("class", "bar-chart");
+
+        svg.append("text")
+            .attr("x", width / 2)
+            .attr("y", height - 15)
+            .attr("text-anchor", "middle")
+            .text("Airline");
+
+        svg.append("text")
+            .attr("transform", "rotate(-90)")
+            .attr("x", -(height - margin.bottom + margin.top) / 2)
+            .attr("y", 20)
+            .attr("text-anchor", "middle")
+            .text("Arrival Delay Percentage (%)");
+
+        d3.csv("data/airline_comparison.csv", d3.autoType).then(data => {
+
+            const states = Array.from(new Set(data.map(d => d.ORIGIN_STATE_ABR))).sort();
+            const years = Array.from(new Set(data.map(d => d.YEAR))).sort();
+
+            d3.select("#state")
+                .selectAll("option")
+                .data(["All", ...states])
+                .join("option")
+                .attr("value", d => d)
+                .text(d => d === "All" ? "All states" : d);
+
+            d3.select("#year")
+                .selectAll("option")
+                .data(["All", ...years])
+                .join("option")
+                .attr("value", d => d)
+                .text(d => {
+                    if (d === "All") return "All years";
+                    if (d === 2026) return "2026 (Jan-Jul)";
+                    return d;
+                });
+
+            function updateAirports() {
+                const state = d3.select("#state").property("value");
+
+                const stateData = data.filter(d =>
+                    state === "All" || d.ORIGIN_STATE_ABR === state
+                );
+
+                const airports = Array.from(new Set(stateData.map(d => d.ORIGIN))).sort();
+
+                d3.select("#airport")
+                    .selectAll("option")
+                    .data(["All", ...airports])
+                    .join("option")
+                    .attr("value", d => d)
+                    .text(d => {
+                        if (d === "All") {
+                            return "All airports";
+                        }
+
+                        const airport = stateData.find(row => row.ORIGIN === d);
+                        return `${airport.city_name} (${d})`;
+                    });
+
+                d3.select("#airport").property("value", "All");
+            }
+
+            function update() {
+                const state = d3.select("#state").property("value");
+                const airport = d3.select("#airport").property("value");
+                const year = d3.select("#year").property("value");
+
+                const filtered = data.filter(d =>
+                    (state === "All" || d.ORIGIN_STATE_ABR === state) &&
+                    (airport === "All" || d.ORIGIN === airport) &&
+                    (year === "All" || d.YEAR === Number(year))
+                );
+
+                const airlines = {};
+
+                filtered.forEach(d => {
+                    if (!airlines[d.CARRIER]) {
+                        airlines[d.CARRIER] = {
+                            carrier: d.CARRIER,
+                            name: d.carrier_name,
+                            flights: 0,
+                            delays: 0
+                        };
+                    }
+
+                    airlines[d.CARRIER].flights += d.completed;
+                    airlines[d.CARRIER].delays += d.arrival_delays;
+                });
+
+                const airlineData = Object.values(airlines)
+                    .filter(d => d.flights > 0);
+
+                airlineData.forEach(d => {
+                    d.percentage = d.delays / d.flights * 100;
+                });
+
+                airlineData.sort((a, b) => b.flights - a.flights);
+
+                const topAirlines = airlineData.slice(0, 10);
+
+                topAirlines.sort((a, b) => b.percentage - a.percentage);
+
+                x.domain(topAirlines.map(d => d.carrier));
+
+                y.domain([0, d3.max(topAirlines, d => d.percentage) || 1])
+                    .nice();
+
+                xAxis.call(d3.axisBottom(x)
+                    .tickFormat(carrier => {
+                        const airline = topAirlines.find(d => d.carrier === carrier);
+                        return `${airline.name} (${carrier})`;
+                    }));
+
+                xAxis.selectAll("text")
+                    .attr("transform", "rotate(-45)")
+                    .attr("text-anchor", "end");
+
+                yAxis.call(d3.axisLeft(y)
+                    .tickFormat(d => d + "%"));
+
+                const bars = barGroup.selectAll("rect")
+                    .data(topAirlines)
+                    .join("rect")
+                    .attr("x", d => x(d.carrier))
+                    .attr("y", d => y(d.percentage))
+                    .attr("width", x.bandwidth())
+                    .attr("height", d => height - margin.bottom - y(d.percentage))
+                    .attr("fill", "steelblue");
+
+                bars.selectAll("title")
+                    .data(d => [d])
+                    .join("title")
+                    .text(d => `${d.name} (${d.carrier})\nArrival delay: ${d.percentage.toFixed(1)}%\nCompleted flights: ${d.flights.toLocaleString()}`);
+            }
+
+            d3.select("#state").on("change", () => {
+                updateAirports();
+                update();
+            });
+
+            d3.select("#airport").on("change", update);
+            d3.select("#year").on("change", update);
+
+            updateAirports();
+            update();
+
+        }).catch(error => {
+            console.log("Error loading data:", error);
+        });
+      </script>
+
+
+    </body>
+  </html>
