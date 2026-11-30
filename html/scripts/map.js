@@ -70,8 +70,6 @@ d3.csv("data/df_airport.csv", d => ({
   ORIGIN_TOTAL_FLIGHTS: +d.ORIGIN_TOTAL_FLIGHTS, 
   ORIGIN_NUM_DEP_DEL: +d.ORIGIN_NUM_DEP_DEL, 
   ORIGIN_AVG_DEP_DELAY: +d.ORIGIN_AVG_DEP_DELAY, 
-  ORIGIN_NUM_ARR_DEL: +d.ORIGIN_NUM_ARR_DEL, 
-  ORIGIN_AVG_ARR_DELAY: +d.ORIGIN_AVG_ARR_DELAY, 
   ORIGIN_AIRPORT_NAME: d.ORIGIN_AIRPORT_NAME,
   ORIGIN_AIRPORT_STATE: d.ORIGIN_AIRPORT_STATE, 
   ORIGIN_LATITUDE: +d.ORIGIN_LATITUDE, 
@@ -172,6 +170,8 @@ function drawAirports(airports) {
   const delay_domain = d3.extent(airports, d => d.ORIGIN_AVG_DEP_DELAY);
   colorScale.domain(delay_domain);
 
+  console.log(extent)
+
   // draw airport bubbles
   g.airports.selectAll("circle.airport")
     .data(airports, d => d.id)
@@ -191,9 +191,12 @@ function drawAirports(airports) {
 
 //add legend for bubble sizes
 function addLegendForBubbles(){
+
+  const formatForLegend =  d3.format("~s"); 
   
   //labels to show in legend
-  const valuesToShow = [1000, 100000, 700000]
+  const valuesToShow = [1000, 500000, 3000000]
+  
 
   //setting up
   const legend = svg.append("g")
@@ -216,14 +219,14 @@ function addLegendForBubbles(){
   //add text
   legend.append("text")
       .attr("y", d => -2 * airportScale(d))
-      // .attr("dy", "-0.07em")
       .attr("dy", "-14.3em")
-      .text(airportScale.tickFormat(4, "s"));
+      //.text(airportScale.tickFormat(4, ".3s"));
+      .text( d3.format("~s") );
 
   //legend title
    legend.append("text")
       .attr("y", -195 + airportScale(100))
-      .attr("dy", "-4.1em")
+      .attr("dy", "-4.3em")
       .text("Number of Flights")
       .style("font", "13px sans-serif")
       .attr("font-weight", "bold");
@@ -333,7 +336,7 @@ defs.selectAll("clipPath")
     const pageY = svgRect.top  + airport.y + window.pageYOffset - 8; //offset
 
     tooltip
-      .style("left", `${pageX + 50}px`)
+      .style("left", `${pageX + 60}px`)
       .style("top",  `${pageY - 14}px`)
       .style("opacity", 1) 
       .html(`
