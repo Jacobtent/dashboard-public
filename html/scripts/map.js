@@ -52,9 +52,9 @@ svg.append("text")
 
 //subtitle
 svg.append("text")
-      .attr("x", 340)
+      .attr("x", 300)
       .attr("y",20)
-      .text("*Hover over bubbles to view airport flight paths")
+      .text("*Hover over bubbles to view airport information and flight paths")
       .attr("font-style", "italic");
 
 // load and draw base map
@@ -170,7 +170,7 @@ function drawAirports(airports) {
   const delay_domain = d3.extent(airports, d => d.ORIGIN_AVG_DEP_DELAY);
   colorScale.domain(delay_domain);
 
-  console.log(extent)
+  console.log(delay_domain)
 
   // draw airport bubbles
   g.airports.selectAll("circle.airport")
