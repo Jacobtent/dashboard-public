@@ -191,8 +191,6 @@ function drawAirports(airports) {
 
 //add legend for bubble sizes
 function addLegendForBubbles(){
-
-  const formatForLegend =  d3.format("~s"); 
   
   //labels to show in legend
   const valuesToShow = [1000, 500000, 3000000]
@@ -220,7 +218,6 @@ function addLegendForBubbles(){
   legend.append("text")
       .attr("y", d => -2 * airportScale(d))
       .attr("dy", "-14.3em")
-      //.text(airportScale.tickFormat(4, ".3s"));
       .text( d3.format("~s") );
 
   //legend title
