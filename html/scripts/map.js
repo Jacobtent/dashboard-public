@@ -2,8 +2,8 @@
 const map = {map:"https://cdn.jsdelivr.net/npm/us-atlas@3/states-albers-10m.json"}
 
 //set width, height
-const width  = 1500;
-const height = 1000;
+const width  = 1300;
+const height = 650;
 
 //select svg
 const svg  = d3.select("svg")
@@ -44,18 +44,18 @@ const tooltip = d3.select("body")
   .attr("class", "tooltip");  
 
 //title
-svg.append("text")
-      .attr("x", 270)
-      .attr("y", 0)
-      .text("US Airports: Total Flights, Average Departure Time, and Flight Paths")
-      .attr("font-weight", "bold");
+// svg.append("text")
+//       .attr("x", 270)
+//       .attr("y", 0)
+//       .text("US Airports: Total Flights, Average Departure Time, and Flight Paths")
+//       .attr("font-weight", "bold");
 
 //subtitle
-svg.append("text")
-      .attr("x", 300)
-      .attr("y",20)
-      .text("*Hover over bubbles to view airport information and flight paths")
-      .attr("font-style", "italic");
+// svg.append("text")
+//       .attr("x", 300)
+//       .attr("y",20)
+//       .text("*Hover over bubbles to view airport information and flight paths")
+//       .attr("font-style", "italic");
 
 // load and draw base map
 d3.json(map.map).then(drawMap);
