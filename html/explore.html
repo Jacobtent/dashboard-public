@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Interactive Plots | U.S. Flight Delays</title>
+    <link rel="stylesheet" href="css/dashboard.css">
+  </head>
+
+  <body>
+
+    <nav class="site-nav">
+      <div class="inner">
+        <span class="brand">U.S. Flight Delays</span>
+        <a href="home.html">Introduction</a>
+        <a href="explore.html" class="active">Interactive Plots</a>
+        <a href="data.html">About the Data</a>
+        <a href="analysis.html">Analysis &amp; Takeaways</a>
+      </div>
+    </nav>
+
+    <main>
+      <h1>Interactive Plots</h1>
+      <p class="lead placeholder">text</p>
+
+      <nav class="toc">
+        <a href="#yearly">Delays by Month and Year</a>
+        <a href="#airlines">Airline Comparison</a>
+        <a href="#causes">Delay Causes</a>
+        <a href="#map">Map</a>
+      </nav>
+
+      <section class="section" id="yearly">
+        <h2>Delays by Month and Year</h2>
+        <p class="placeholder">text</p>
+        <iframe class="chart-frame" data-src="yearly_delay_linechart.html"
+                title="Average arrival delay by month and year"></iframe>
+      </section>
+
+      <section class="section" id="airlines">
+        <h2>Airline Comparison</h2>
+        <p class="placeholder">text</p>
+        <iframe class="chart-frame" data-src="airline_comparison.html"
+                title="Airline comparison"></iframe>
+      </section>
+
+      <section class="section" id="causes">
+        <h2>Delay Causes</h2>
+        <p class="placeholder">text</p>
+        <iframe class="chart-frame" data-src="delay_causes.html"
+                title="Delay causes"></iframe>
+      </section>
+
+      <section class="section" id="map">
+        <h2>Map</h2>
+        <p class="placeholder">text</p>
+        <iframe class="chart-frame" data-src="map.html"
+                title="Map of delays"></iframe>
+      </section>
+    </main>
+
+    <footer>CS5764 Dashboard Project · Group 2</footer>
+
+    <script src="js/dashboard.js"></script>
+  </body>
+</html>
