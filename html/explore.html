@@ -21,7 +21,10 @@
 
     <main>
       <h1>Interactive Plots</h1>
-      <p class="lead placeholder">text</p>
+      <p class="lead placeholder">
+        Interactive plots were created to further examine flight delay trends, patterns and causes. 
+        This can help to observe patterns over time and across different locations, airlines, and airports.
+      </p>
 
       <nav class="toc">
         <a href="#yearly">Delays by Month and Year</a>
@@ -32,28 +35,94 @@
 
       <section class="section" id="yearly">
         <h2>Delays by Month and Year</h2>
-        <p class="placeholder">text</p>
+        <p class="placeholder">
+          This chart illustrates the average arrival delay by month and year across different regions and airlines. It focuses on delay data from 2020 to July of 2026. 
+          The data only goes to July for 2026 because 2026 is not complete so gathering full year data was not possible.
+          You may also notice the chart displays negative values for average arrival delay. This represents that on average flights were actually ahead of schedule and weren't delayed.
+        </p>
+        
+        <p class="placeholder">
+          Looking across the years, we see 2020 generally had the lowest average arrival delay across the regions and airlines.
+          This is most likely because this was the year around COVID so there were decreases in flights and more cancellations which may have led to less arrival delays.
+        </p>
+
+        <p class="placeholder">
+          Now looking over a year, we see that arrival delay typically peaks around the summer months (June and July). 
+          This is most likely due to increases in travel and flights during the summer months such as for vacation/holiday travel.
+          We then see it typically dip around September and then pick back up during the winter months (around December) mostly likely due to holiday travel. 
+          These patterns may vary across specific regions or airlines, but this represents a general pattern that we typically see over a year.
+        </p>
+
+        <p class="placeholder">
+          Overall we can see that there does seem to be some pattern of flight delays changing over the months of the year and that seasons/time of year does potentially affect flight delay time.
+        </p>
+
         <iframe class="chart-frame" data-src="yearly_delay_linechart.html"
                 title="Average arrival delay by month and year"></iframe>
       </section>
 
       <section class="section" id="airlines">
         <h2>Airline Comparison</h2>
-        <p class="placeholder">text</p>
+        <p class="placeholder">
+          This chart illustrates the percentage of flights that had arrival delays of 15 minutes or more across different airlines. 
+          Airports typically consider a flight to be actually delayed when it's delay is greater than or equal to 15 min. 
+          The chart displays the top 10 airlines (as applicable) with the largest percentage of arrival delays. This chart focuses on years 2020-2026.
+        </p>
+
+        <p class="placeholder">
+          When filtering across different across different states, years, and specific airports, the top airlines with the largest percentages of arrival delays can vary. 
+          However, we see that generally across all states, airports, and years, the airline JetBlue Airways has the largest arrival delay percentage with around 27% of its flights having an arrival delay of 15 min or greater.
+        </p>
+
+        <p class="placeholder">
+          Overall we can see that some airlines can have higher percentages of delayed flights than others, depending on state or airport as well. So your airline choice can potentially affect your chances of having a delayed flight.
+        </p>
+
         <iframe class="chart-frame" data-src="airline_comparison.html"
                 title="Airline comparison"></iframe>
       </section>
 
       <section class="section" id="causes">
         <h2>Delay Causes</h2>
-        <p class="placeholder">text</p>
+        <p class="placeholder">
+          This chart illustrates the comparison of delay causes and their average arrival delay across country (US), state, and city (specifically an airport in a city). This chart focuses on years 2020-2026.
+          Airlines typically report the flight delay causes into 5 categories: Airline/Carrier Issues, Extreme Weather, Air Traffic and Airport Congestion (NAS), Security, and Late-Arriving Aircraft.
+          There can be multiple causes for a particular flight delay so a flight doesn't necessarily have to be put into one delay category.
+        </p>
+
+        <p class="placeholder">
+          Although it varies across different states, airports, and years, it seems Airline/Carrier Issues and Late-Arriving Aircraft appear to generally be the delay causes with the highest average arrival delay per flight. 
+          Air Traffic and Airport Congestion (NAS) appears to have the next highest and extreme weather is next after that.
+          On the other end, it appears Security generally seems to have the smallest average delay per flight.
+        </p>
+
+        <p class="placeholder">
+          Overall, we can see that certain delay causes seem to typically have larger delay times, depending on state or airport (or location) as well. So certain airports can potentially have greater delays and different causes depending on the airport and/or location of the airport you arrive at.
+        </p>
+
         <iframe class="chart-frame" data-src="delay_causes.html"
                 title="Delay causes"></iframe>
       </section>
 
       <section class="section" id="map">
         <h2>Map</h2>
-        <p class="placeholder">text</p>
+        <p class="placeholder">
+          This map illustrates several US airports along with their total flights (encoded by bubble size), average departure delay (encoded by color), and the flight paths from the airport.
+          For average departure delay, this map looks specifically at airports where the average departure delay was greater than or equal to 15 minutes
+          since that's considered an official delay. It also focuses on all years in the dataset so from 2018-2026. It doesn't include the US territories. 
+        </p>
+
+        <p class="placeholder">
+          We can potentially consider the number of total flights to indicate size. We notice that airports with a larger number of total flights (or a potentially larger sized airport) don't necessarily have larger average departure delay times. 
+          In fact, in some cases, airports with a smaller number of total flights (or potentially smaller size) appear to have larger average departure delay times potentially because there are less resources.
+          However the small airports may not be represented as well as the larger airports because there may be less flight information on them from the dataset. 
+        </p>
+
+        <p class="placeholder">
+          Overall, we notice the percentages of flight delayed (shown in tooltip) varies across airport sizes and that larger airport size doesn't necessarily mean greater average delays and smaller airport size doesn't necessarily mean smaller average delays.
+        </p>
+
+
         <iframe class="chart-frame" data-src="map.html"
                 title="Map of delays"></iframe>
       </section>
