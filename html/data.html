@@ -21,26 +21,95 @@
 
     <main>
       <h1>About the Data</h1>
-      <p class="lead placeholder">text</p>
+      <p class="lead placeholder">
+          Our dataset contains information about flight delays and airport operations
+          across the United States, covering data from January 2018 to July 2026. It 
+          consists of 1,062,748 rows and 37 columns, with 397 unique origin airports 
+          and 27 unique airlines. The data is organized by year, quarter, month, airline, 
+          origin airport, and destination airport. Each record represents aggregated flight 
+          information for a specific airline and route during a specific month.
+      </p>
 
       <section class="section">
         <h2>Where It Comes From</h2>
-        <p class="placeholder">text</p>
+        <p class="placeholder">
+          Our dataset combines two datasets from the U.S. Department of Transportation's 
+          Bureau of Transportation Statistics (BTS):
+        </p>
+
+        <p>
+          <a href="https://transtats.bts.gov/DL_SelectFields.aspx?gnoyr_VQ=FMG&amp;QO_fu146_anzr=Nv4%20Pn44vr45" target="_blank">T-100 Segment (All Carriers)</a>:
+          This dataset provides airport and flight traffic information, including
+          passengers, seats, scheduled departures, performed departures, and origin
+          and destination airports.
+      </p>
+
+      <p>
+          <a href="https://www.transtats.bts.gov/DL_SelectFields.aspx?gnoyr_VQ=FGK&amp;QO_fu146_anzr=b0-gvzr" target="_blank">Marketing Carrier On-Time Performance</a>:
+          This dataset provides information about flight delays, cancellations,
+          diversions, airlines, and reported causes of delays.
+      </p>
+
+      <p>
+          We selected these two datasets because we wanted to analyze the location,
+          frequency, duration, and causes of flight delays while also providing
+          additional information about the flights and airports themselves. Combining
+          these datasets allowed us to gain a comprehensive understanding of flight
+          delay patterns while also accounting for differences in flight traffic between 
+          different airports and airlines. 
+      </p>
       </section>
 
       <section class="section">
         <h2>Why It Matters</h2>
-        <p class="placeholder">text</p>
+        <p class="placeholder">
+          Flight delays can have significant economic and personal impacts, including
+          missed connections, increased travel costs, and disrupted travel plans.
+          Understanding historical flight delay patterns can help travelers make more
+          informed decisions about which airlines and airports to use, as well as when
+          to travel to minimize the risk of delays. Additionally, airlines and airports
+          can use this information to evaluate their reliability, identify areas for
+          operational improvement, and support planning efforts to reduce delays.
+          By making this information accessible, our dashboard aims to help users
+          make decisions that improve the efficiency and reliability of air travel. 
+        </p>
       </section>
 
       <section class="section">
         <h2>How We Combined and Cleaned It</h2>
-        <p class="placeholder">text</p>
+        <p class="placeholder">
+            Before combining the two datasets, we cleaned and organized the data
+            to improve its quality and consistency. This involved standardizing
+            column names, removing duplicate records, correcting inconsistent
+            values, and handling missing data. We removed records that did
+            not contain valid flight information and identified flights as delayed
+            if their departure or arrival was at least 15 minutes late. Each
+            dataset was then aggregated to ensure that both followed
+            the same structure and could be matched properly. Finally, we combined 
+            the datasets based on six shared fields: year, quarter, month, airline, 
+            origin airport, and destination airport.
+        </p>
       </section>
 
       <section class="section">
         <h2>Limitations</h2>
-        <p class="placeholder">text</p>
+        <p>
+            There are some limitations in our dataset that should be considered when
+            interpreting the data. The data is organized by month, so we cannot analyze
+            specific days, times of day, or individual flights. The dataset doesn't 
+            represent every flight operated in the United States, as it only includes 
+            records that were present in both original datasets. As a result, some airports 
+            and airlines may be underrepresented.
+        </p>
+
+        <p>
+            Additionally, we cannot determine whether airport traffic directly causes more
+            or fewer delays. Other factors, such as weather conditions and airport staffing, 
+            may also affect flight delays but are not provided in the dataset. While the 
+            dataset contains information about passengers, departures, and seats, it does 
+            not provide direct information about airport size. Therefore, it is important 
+            to consider differences in flight volume when comparing airports.
+        </p>
       </section>
     </main>
 

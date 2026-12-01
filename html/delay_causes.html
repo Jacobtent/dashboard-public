@@ -1,11 +1,9 @@
-
 <!DOCTYPE html>
   <html>
     <head>
         <meta charset="utf-8">
         <title> Comparison of Delay Causes </title>
         <script src="https://d3js.org/d3.v7.js"></script>
-
         <style>
             body {
                 font-family: Arial, sans-serif;
@@ -27,16 +25,26 @@
             .bar-chart rect:hover {
                 opacity: 0.7;
             }
+
+            .tooltip {
+                position: absolute;
+                background-color: white;
+                border: 1px solid gray;
+                padding: 8px;
+                font-size: 12px;
+                pointer-events: none;
+                opacity: 0;
+                white-space: pre-line;
+            }
         </style>
     </head>
-
     <body>
-      <h2>Comparison of Delay Causes across Locations</h2>
+      <h2> Comparison of Delay Causes across Locations </h2>
 
       <label for="state">State:</label>
       <select id="state"></select>
 
-      <label for="airport">Origin Airport:</label>
+      <label for="airport">Airport:</label>
       <select id="airport"></select>
 
       <label for="year">Year:</label>
@@ -49,12 +57,68 @@
         const height = 450;
         const margin = {top: 60, right: 30, bottom: 60, left: 90};
 
+        const stateNames = {
+            AL: "Alabama",
+            AK: "Alaska",
+            AZ: "Arizona",
+            AR: "Arkansas",
+            CA: "California",
+            CO: "Colorado",
+            CT: "Connecticut",
+            DE: "Delaware",
+            FL: "Florida",
+            GA: "Georgia",
+            HI: "Hawaii",
+            ID: "Idaho",
+            IL: "Illinois",
+            IN: "Indiana",
+            IA: "Iowa",
+            KS: "Kansas",
+            KY: "Kentucky",
+            LA: "Louisiana",
+            ME: "Maine",
+            MD: "Maryland",
+            MA: "Massachusetts",
+            MI: "Michigan",
+            MN: "Minnesota",
+            MS: "Mississippi",
+            MO: "Missouri",
+            MT: "Montana",
+            NE: "Nebraska",
+            NV: "Nevada",
+            NH: "New Hampshire",
+            NJ: "New Jersey",
+            NM: "New Mexico",
+            NY: "New York",
+            NC: "North Carolina",
+            ND: "North Dakota",
+            OH: "Ohio",
+            OK: "Oklahoma",
+            OR: "Oregon",
+            PA: "Pennsylvania",
+            RI: "Rhode Island",
+            SC: "South Carolina",
+            SD: "South Dakota",
+            TN: "Tennessee",
+            TX: "Texas",
+            UT: "Utah",
+            VT: "Vermont",
+            VA: "Virginia",
+            WA: "Washington",
+            WV: "West Virginia",
+            WI: "Wisconsin",
+            WY: "Wyoming",
+            PR: "Puerto Rico",
+            VI: "U.S. Virgin Islands",
+            TT: "U.S. Pacific Trust Territories"
+        };
+
         const causes = [
-            "Airline Operations",
+            "Airline/Carrier Issues",
             "Extreme Weather",
-            "Airspace System (NAS)",
+            "Air Traffic and Airport Congestion (NAS)",
             "Security",
-            "Late Arriving Aircraft"
+            "Late-arriving Aircraft"
         ];
 
         const columns = [
@@ -100,6 +164,10 @@
         const barGroup = svg.append("g")
             .attr("class", "bar-chart");
 
+        const tooltip = d3.select("body")
+            .append("div")
+            .attr("class", "tooltip");
+
         svg.append("text")
             .attr("x", width / 2)
             .attr("y", height - 15)
@@ -111,21 +179,21 @@
             .attr("x", -height / 2)
             .attr("y", 20)
             .attr("text-anchor", "middle")
-            .text("Average Accumulated Delay (min per record)");
+            .text("Average Delay per Flight (min)");
 
         const legend = svg.append("g")
             .attr("class", "legend");
 
         locations.forEach((location, i) => {
             legend.append("rect")
-                .attr("x", margin.left + i * 150)
+                .attr("x", margin.left + i * 220)
                 .attr("y", 15)
                 .attr("width", 15)
                 .attr("height", 15)
                 .attr("fill", color(location));
 
             legend.append("text")
-                .attr("x", margin.left + i * 150 + 20)
+                .attr("x", margin.left + i * 220 + 20)
                 .attr("y", 27)
                 .attr("font-size", 12)
                 .text(location);
@@ -133,7 +201,9 @@
 
         d3.csv("data/delay_causes.csv", d3.autoType).then(data => {
 
-            const states = Array.from(new Set(data.map(d => d.ORIGIN_STATE_ABR))).sort();
+            const states = Array.from(new Set(data.map(d => d.ORIGIN_STATE_ABR)))
+                .sort((a, b) => (stateNames[a] || a).localeCompare(stateNames[b] || b));
+
             const years = Array.from(new Set(data.map(d => d.YEAR))).sort();
 
             d3.select("#state")
@@ -141,7 +211,7 @@
                 .data(states)
                 .join("option")
                 .attr("value", d => d)
-                .text(d => d);
+                .text(d => stateNames[d] || d);
 
             d3.select("#year")
                 .selectAll("option")
@@ -149,8 +219,12 @@
                 .join("option")
                 .attr("value", d => d)
                 .text(d => {
-                    if (d === "All") return "All years";
-                    if (d === 2026) return "2026 (Jan-Jul)";
+                    if (d === "All") {
+                        return "All years";
+                    }
+                    if (d === 2026) {
+                        return "2026 (Jan-Jul)";
+                    }
                     return d;
                 });
 
@@ -177,12 +251,15 @@
 
                 if (airports.includes("RIC")) {
                     d3.select("#airport").property("value", "RIC");
-                } else {
+                }
+                else {
                     d3.select("#airport").property("value", airports[0]);
                 }
             }
 
             function update() {
+                tooltip.style("opacity", 0);
+
                 const state = d3.select("#state").property("value");
                 const airport = d3.select("#airport").property("value");
                 const year = d3.select("#year").property("value");
@@ -199,25 +276,40 @@
                     d.ORIGIN === airport
                 );
 
+                const selectedAirport = data.find(d =>
+                    d.ORIGIN === airport && d.ORIGIN_STATE_ABR === state
+                );
+
+                legend.selectAll("text")
+                    .data([
+                        "United States",
+                        stateNames[state] || state,
+                        selectedAirport ? `${selectedAirport.city_name} (${airport})` : airport
+                    ])
+                    .text(d => d);
+
                 const groups = [nationalData, stateData, airportData];
+
                 const delayData = [];
 
-                groups.forEach((rows, i) => {
-                    const count = d3.sum(rows, d => d.records);
+                for (let i = 0; i < groups.length; i++) {
+                    const rows = groups[i];
+                    const flights = d3.sum(rows, d => d.completed);
 
-                    if (count > 0) {
-                        causes.forEach((cause, j) => {
-                            const total = d3.sum(rows, d => d[columns[j]]);
+                    if (flights > 0) {
+                        for (let j = 0; j < causes.length; j++) {
+                            const column = columns[j];
+                            const total = d3.sum(rows, d => d[column]);
 
                             delayData.push({
-                                cause: cause,
+                                cause: causes[j],
                                 location: locations[i],
-                                average: total / count,
-                                records: count
+                                average: total / flights,
+                                flights: flights
                             });
-                        });
+                        }
                     }
-                });
+                }
 
                 y.domain([0, d3.max(delayData, d => d.average) || 1])
                     .nice();
@@ -233,20 +325,28 @@
                     .attr("height", d => height - margin.bottom - y(d.average))
                     .attr("fill", d => color(d.location));
 
-                bars.selectAll("title")
-                    .data(d => [d])
-                    .join("title")
-                    .text(d => {
-                        let location = d.location;
+                bars.on("mouseover", function(event, d) {
+                    let location = d.location;
 
-                        if (location === "State") {
-                            location = state;
-                        } else if (location === "Airport") {
-                            location = `${airportData[0].city_name} (${airport})`;
-                        }
+                    if (location === "State") {
+                        location = stateNames[state] || state;
+                    }
+                    else if (location === "Airport") {
+                        location = `${airportData[0].city_name} (${airport})`;
+                    }
 
-                        return `${location} - ${d.cause}\nAverage delay: ${d.average.toFixed(1)} min per record\nRecords: ${d.records.toLocaleString()}`;
-                    });
+                    tooltip.style("opacity", 1)
+                        .text(`${location} - ${d.cause}\nAverage delay: ${d.average.toFixed(2)} min per flight\nCompleted flights: ${d.flights.toLocaleString()}`)
+                        .style("left", `${event.pageX + 10}px`)
+                        .style("top", `${event.pageY + 10}px`);
+                })
+                .on("mousemove", function(event, d) {
+                    tooltip.style("left", `${event.pageX + 10}px`)
+                        .style("top", `${event.pageY + 10}px`);
+                })
+                .on("mouseout", function(event, d) {
+                    tooltip.style("opacity", 0);
+                });
             }
 
             d3.select("#state").on("change", () => {
@@ -264,7 +364,5 @@
             console.log("Error loading data:", error);
         });
       </script>
-
-
     </body>
   </html>
