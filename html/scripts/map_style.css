@@ -86,3 +86,101 @@ g#voronoi {
 h2 { margin-bottom: 5px; font-size: 20px; }
 
 h4 { margin-top: 0px;}
+
+.route-controls {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin: 12px 0 8px;
+}
+
+.route-controls label {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  font-size: 12px;
+  color: #555;
+  gap: 4px;
+}
+
+.route-controls input {
+  font-size: 13px;
+  padding: 6px 10px;
+  min-width: 260px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.route-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.route-controls button {
+  font-size: 13px;
+  padding: 7px 14px;
+  border-radius: 6px;
+  border: 1px solid #1d4ed8;
+  background: #1d4ed8;
+  color: #fff;
+  cursor: pointer;
+}
+
+.route-controls button:hover {
+  background: #1e40af;
+}
+
+.route-controls button.secondary {
+  background: #fff;
+  color: #333;
+  border-color: #ccc;
+}
+
+.route-controls button.secondary:hover {
+  background: #f3f4f6;
+}
+
+.route-summary {
+  margin: 6px auto 10px;
+  max-width: 960px;
+  padding: 8px 14px;
+  border-radius: 6px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e3a8a;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.route-summary.error {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #991b1b;
+}
+
+.route-highlight {
+  opacity: 1 !important;
+  stroke: #1d4ed8 !important;
+  stroke-width: 3.5px !important;
+  stroke-opacity: 0.95 !important;
+}
+
+.route-node {
+  opacity: 1 !important;
+  stroke: #1d4ed8 !important;
+  stroke-width: 3px !important;
+}
+
+.route-label {
+  font-size: 11px;
+  font-weight: 700;
+  fill: #1e3a8a;
+  paint-order: stroke;
+  stroke: #ffffff;
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}

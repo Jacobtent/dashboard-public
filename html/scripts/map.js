@@ -33,10 +33,11 @@ const colorScale = d3.scaleLinear()
 
 // have these already created for easier drawing
 const g = {
-  basemap:  svg.select("g#basemap"),
-  flights:  svg.select("g#flights"),
-  airports: svg.select("g#airports"),
-  voronoi:  svg.select("g#voronoi")
+  basemap:     svg.select("g#basemap"),
+  flights:     svg.select("g#flights"),
+  airports:    svg.select("g#airports"),
+  routeLabels: svg.select("g#route-labels"),
+  voronoi:     svg.select("g#voronoi")
 };
 
 const tooltip = d3.select("body")
@@ -78,7 +79,8 @@ d3.csv("data/df_airport.csv", d => ({
 })), 
 d3.csv("data/df_origin_destination.csv", d=>({
   ORIGIN_AIRPORT_ID: d.ORIGIN_AIRPORT_ID,
-  DEST_AIRPORT_ID: d.DEST_AIRPORT_ID
+  DEST_AIRPORT_ID: d.DEST_AIRPORT_ID,
+  ROUTE_AVG_DEP_DELAY: +d.ROUTE_AVG_DEP_DELAY
 }))]
 
 //process data for df_airport and df_origin_destination
@@ -129,7 +131,9 @@ function processData(values) {
   //highlight paths, add tooltips, etc. 
   drawPolygons(airports);
   //draw flight paths
-  drawFlights(airports, flights);
+  const flightPathByKey = drawFlights(airports, flights);
+  //enable source -> destination minimum-delay route finder
+  setupRouteFinder(airports, flights, id, flightPathByKey);
 }
 
 // draws the underlying map
@@ -393,6 +397,7 @@ function drawFlights(airports, flights) {
   }
 
   //draw paths
+  const flightPathByKey = new Map();
    let links = g.flights.selectAll("path.flight")
     .data(bundle.paths)
     .enter()
@@ -403,7 +408,10 @@ function drawFlights(airports, flights) {
       // adds the path object to our source airport
       // makes it fast to select outgoing paths
       d[0].flights.push(this);
+      flightPathByKey.set(`${d.originId}->${d.destId}`, this);
     });
+
+  return flightPathByKey;
 }
 
 
@@ -465,6 +473,9 @@ function generateSegments(nodes, links) {
     }
 
     local.push(d.target);
+    local.originId = d.ORIGIN_AIRPORT_ID;
+    local.destId = d.DEST_AIRPORT_ID;
+    local.avgDepDelay = d.ROUTE_AVG_DEP_DELAY;
 
     // add last link to target node
     bundle.links.push({
@@ -486,4 +497,236 @@ function distance(source, target) {
   const dy2 = Math.pow(target.y - source.y, 2);
 
   return Math.sqrt(dx2 + dy2);
+}
+
+
+// Format a readable airport label for search/dropdowns
+function formatAirportLabel(airport) {
+  return `${airport.ORIGIN_CITY_NAME} — ${airport.ORIGIN_AIRPORT_NAME}`;
+}
+
+// Dijkstra's algorithm to find the route minimizing total average departure delay
+function findMinDelayRoute(startId, endId, adjacency) {
+  const dist = new Map();
+  const prev = new Map();
+  const visited = new Set();
+
+  dist.set(startId, 0);
+
+  while (true) {
+    let u = null;
+    let best = Infinity;
+    for (const [nodeId, d] of dist.entries()) {
+      if (!visited.has(nodeId) && d < best) {
+        best = d;
+        u = nodeId;
+      }
+    }
+
+    if (u === null || u === endId) break;
+    visited.add(u);
+
+    const neighbors = adjacency.get(u) || [];
+    const stopPenalty = u === startId ? 0 : 15;
+    for (const edge of neighbors) {
+      if (visited.has(edge.destId)) continue;
+      // Non-negative leg delay + 15 min connection penalty per layover
+      // so the algorithm avoids unrealistic multi-stop zigzags.
+      const weight = Math.max(0, edge.delay) + stopPenalty + 0.001;
+      const alt = best + weight;
+      if (alt < (dist.get(edge.destId) ?? Infinity)) {
+        dist.set(edge.destId, alt);
+        prev.set(edge.destId, { from: u, edge });
+      }
+    }
+  }
+
+  if (!prev.has(endId)) return null;
+
+  const nodeIds = [endId];
+  const edges = [];
+  let curr = endId;
+  while (curr !== startId) {
+    const step = prev.get(curr);
+    edges.unshift(step.edge);
+    nodeIds.unshift(step.from);
+    curr = step.from;
+  }
+
+  return { nodeIds, edges };
+}
+
+// Wire up source/destination inputs and highlight the minimum-delay route on the map
+function setupRouteFinder(airports, flights, airportById, flightPathByKey) {
+  const sourceInput = document.getElementById("source-airport");
+  const destInput = document.getElementById("dest-airport");
+  const datalist = document.getElementById("airport-options");
+  const findBtn = document.getElementById("find-route-btn");
+  const clearBtn = document.getElementById("clear-route-btn");
+  const summaryEl = document.getElementById("route-summary");
+
+  if (!sourceInput || !destInput || !datalist) return;
+
+  // Populate searchable airport list sorted alphabetically by city
+  const sortedAirports = [...airports].sort((a, b) =>
+    formatAirportLabel(a).localeCompare(formatAirportLabel(b))
+  );
+  const airportByLabel = new Map();
+
+  sortedAirports.forEach(a => {
+    const label = formatAirportLabel(a);
+    airportByLabel.set(label.toLowerCase(), a);
+    const opt = document.createElement("option");
+    opt.value = label;
+    datalist.appendChild(opt);
+  });
+
+  // Build directed adjacency list and direct-flight lookup
+  const adjacency = new Map();
+  const directLookup = new Map();
+  flights.forEach(f => {
+    if (!f.source || !f.target) return;
+    if (!adjacency.has(f.ORIGIN_AIRPORT_ID)) {
+      adjacency.set(f.ORIGIN_AIRPORT_ID, []);
+    }
+    const edge = {
+      originId: f.ORIGIN_AIRPORT_ID,
+      destId: f.DEST_AIRPORT_ID,
+      delay: f.ROUTE_AVG_DEP_DELAY
+    };
+    adjacency.get(f.ORIGIN_AIRPORT_ID).push(edge);
+    directLookup.set(`${f.ORIGIN_AIRPORT_ID}->${f.DEST_AIRPORT_ID}`, edge);
+  });
+
+  function resolveAirport(rawValue) {
+    const query = rawValue.trim().toLowerCase();
+    if (!query) return null;
+    if (airportByLabel.has(query)) return airportByLabel.get(query);
+    return sortedAirports.find(a =>
+      formatAirportLabel(a).toLowerCase().includes(query)
+    ) || null;
+  }
+
+  function clearRoute() {
+    g.flights.selectAll("path.flight.route-highlight")
+      .classed("route-highlight", false);
+    g.airports.selectAll("circle.airport.route-node")
+      .classed("route-node", false);
+    g.routeLabels.selectAll("*").remove();
+    summaryEl.hidden = true;
+    summaryEl.classList.remove("error");
+    summaryEl.innerHTML = "";
+  }
+
+  function showError(msg) {
+    clearRoute();
+    summaryEl.hidden = false;
+    summaryEl.classList.add("error");
+    summaryEl.textContent = msg;
+  }
+
+  function runRouteSearch() {
+    const source = resolveAirport(sourceInput.value);
+    const dest = resolveAirport(destInput.value);
+
+    if (!source || !dest) {
+      showError("Please select valid source and destination airports from the list.");
+      return;
+    }
+    if (source.ORIGIN_AIRPORT_ID === dest.ORIGIN_AIRPORT_ID) {
+      showError("Source and destination airports must be different.");
+      return;
+    }
+
+    // Snap inputs to canonical labels if matched partially
+    sourceInput.value = formatAirportLabel(source);
+    destInput.value = formatAirportLabel(dest);
+
+    const result = findMinDelayRoute(
+      source.ORIGIN_AIRPORT_ID,
+      dest.ORIGIN_AIRPORT_ID,
+      adjacency
+    );
+
+    if (!result) {
+      showError(`No route found between ${source.ORIGIN_CITY_NAME} and ${dest.ORIGIN_CITY_NAME}.`);
+      return;
+    }
+
+    clearRoute();
+
+    // Highlight route segments
+    result.edges.forEach(edge => {
+      const pathEl = flightPathByKey.get(`${edge.originId}->${edge.destId}`);
+      if (pathEl) {
+        d3.select(pathEl)
+          .classed("route-highlight", true)
+          .raise();
+      }
+    });
+
+    // Highlight route airports and add map labels
+    const routeNodes = result.nodeIds.map(nid => airportById.get(nid));
+    routeNodes.forEach((node, idx) => {
+      if (!node) return;
+      d3.select(node.bubble)
+        .classed("route-node", true)
+        .raise();
+
+      const tag = idx === 0
+        ? `Origin: ${node.ORIGIN_CITY_NAME}`
+        : idx === routeNodes.length - 1
+          ? `Dest: ${node.ORIGIN_CITY_NAME}`
+          : `Stop ${idx}: ${node.ORIGIN_CITY_NAME}`;
+
+      g.routeLabels.append("text")
+        .attr("class", "route-label")
+        .attr("x", node.x + 10)
+        .attr("y", node.y - 10)
+        .text(tag);
+    });
+
+    // Build summary text
+    const totalDelay = result.edges.reduce((sum, e) => sum + Math.max(0, e.delay), 0);
+    const legDescriptions = result.edges.map(e => {
+      const fromCity = airportById.get(e.originId).ORIGIN_CITY_NAME;
+      const toCity = airportById.get(e.destId).ORIGIN_CITY_NAME;
+      return `${fromCity} → ${toCity} (${d3.format(".1f")(e.delay)} min)`;
+    });
+
+    const stops = result.edges.length - 1;
+    const stopLabel = stops === 0 ? "Direct flight" : stops === 1 ? "1 stop" : `${stops} stops`;
+
+    let comparisonNote = "";
+    const directEdge = directLookup.get(`${source.ORIGIN_AIRPORT_ID}->${dest.ORIGIN_AIRPORT_ID}`);
+    if (stops > 0 && directEdge) {
+      const saved = Math.max(0, directEdge.delay) - totalDelay;
+      comparisonNote = ` · Direct flight averages ${d3.format(".1f")(directEdge.delay)} min (saves ${d3.format(".1f")(saved)} min)`;
+    } else if (stops > 0) {
+      comparisonNote = " · No direct flight in dataset";
+    }
+
+    summaryEl.hidden = false;
+    summaryEl.classList.remove("error");
+    summaryEl.innerHTML = `
+      <strong>Minimum-Delay Route (${stopLabel}, Total Avg Delay: ${d3.format(".1f")(totalDelay)} min)${comparisonNote}</strong><br>
+      ${legDescriptions.join(" &nbsp;|&nbsp; ")}
+    `;
+  }
+
+  findBtn.addEventListener("click", runRouteSearch);
+  clearBtn.addEventListener("click", () => {
+    sourceInput.value = "";
+    destInput.value = "";
+    clearRoute();
+  });
+
+  [sourceInput, destInput].forEach(input => {
+    input.addEventListener("keydown", e => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        runRouteSearch();
+      }
+    });
+  });
 }

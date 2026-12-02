@@ -16,11 +16,30 @@
     <body>
       <div class="card">
         <h2>US Airports: Total Flights, Average Departure Delay, and Flight Paths</h2>
-        <h4><i>*Hover over bubbles to view airport information and flight paths*</i></h4>
+        <h4><i>*Hover over bubbles to view airport information and flight paths, or find a minimum-delay route below*</i></h4>
+
+        <div class="route-controls">
+          <label>
+            Source Airport
+            <input id="source-airport" list="airport-options" placeholder="Type city or airport..." autocomplete="off">
+          </label>
+          <label>
+            Destination Airport
+            <input id="dest-airport" list="airport-options" placeholder="Type city or airport..." autocomplete="off">
+          </label>
+          <datalist id="airport-options"></datalist>
+          <div class="route-buttons">
+            <button id="find-route-btn" type="button">Find Min-Delay Route</button>
+            <button id="clear-route-btn" type="button" class="secondary">Clear</button>
+          </div>
+        </div>
+        <div id="route-summary" class="route-summary" hidden></div>
+
       <svg>
         <g id="basemap"></g>
         <g id="flights"></g>
         <g id="airports"></g>
+        <g id="route-labels"></g>
         <g id="voronoi"></g>
       </svg>
 
