@@ -29,7 +29,8 @@ const lineScale = d3.scaleLinear()
 //scale for avg delay time
 const colorScale = d3.scaleLinear()
     .range(["lightyellow", "Darkred"])
-    .interpolate(d3.interpolateHsl);
+    .interpolate(d3.interpolateHsl)
+    .clamp(true);
 
 // have these already created for easier drawing
 const g = {
@@ -78,7 +79,8 @@ d3.csv("data/df_airport.csv", d => ({
 })), 
 d3.csv("data/df_origin_destination.csv", d=>({
   ORIGIN_AIRPORT_ID: d.ORIGIN_AIRPORT_ID,
-  DEST_AIRPORT_ID: d.DEST_AIRPORT_ID
+  DEST_AIRPORT_ID: d.DEST_AIRPORT_ID,
+  ROUTE_AVG_DEP_DELAY: +d.ROUTE_AVG_DEP_DELAY
 }))]
 
 //process data for df_airport and df_origin_destination
@@ -399,6 +401,7 @@ function drawFlights(airports, flights) {
     .append("path")
     .attr("d", line)
     .attr("class", "flight")
+    .style("stroke", d => colorScale(d.avgDepDelay))
     .each(function(d) {
       // adds the path object to our source airport
       // makes it fast to select outgoing paths
@@ -465,6 +468,7 @@ function generateSegments(nodes, links) {
     }
 
     local.push(d.target);
+    local.avgDepDelay = d.ROUTE_AVG_DEP_DELAY;
 
     // add last link to target node
     bundle.links.push({

@@ -51,9 +51,8 @@ body {
 
 .highlight {
   opacity: 1 !important;
-  stroke: grey !important;
-  stroke-width: 2px !important;
-  stroke-opacity: 0.8 !important;
+  stroke-width: 2.5px !important;
+  stroke-opacity: 0.9 !important;
 }
 
 
