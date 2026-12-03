@@ -111,21 +111,22 @@
 
       <section class="section" id="map">
         <h2>Map</h2>
-        <p class="placeholder">
-          This map illustrates several US airports along with their total flights (encoded by bubble size), average departure delay (encoded by color), and the flight paths from the airport.
+         <p class="placeholder">
+          This map illustrates several US airports along with their total flights (encoded by bubble size), expected delay (encoded by color), average departure delay, and the flight paths from the airport.
           Since an official delay is where the delay is greater than or equal to 15 min, the data for the map was filtered for delays greater than or equal to 15 and then averages were taken for each airport. 
-          The map focuses on airports that did actually have average departure delays greater than or equal to 15 min. It also focuses on all years in the dataset so from 2018-2026. It doesn't include the US territories. 
+          The map focuses on airports that did actually have average departure delays greater than or equal to 15 min. The map also provides information on the expected delay per flight which provides general expected delay time (not necessarily greater than 15 min). It also focuses on all years in the dataset so from 2018-2026. It doesn't include the US territories. 
         </p>
 
         <p class="placeholder">
-          We can potentially consider the number of total flights to indicate airport size/scale. We notice that airports with a larger number of total flights (or a potentially larger sized airport) don't necessarily have larger average departure delay times. 
-          In fact, in some cases, airports with a smaller number of total flights (or potentially smaller size) appear to have larger average departure delay times potentially because there are less resources.
+          We can potentially consider the number of total flights to indicate airport size/scale. We notice that airports with a larger number of total flights (or a potentially larger sized airport) don't necessarily have larger delay times. 
+          In fact, in some cases, airports with a smaller number of total flights (or potentially smaller size) appear to have larger delay times potentially because there are less resources.
           However the small airports may not be represented as well as the larger airports because there may be less flight information on them from the dataset. 
         </p>
 
         <p class="placeholder">
-          Overall, (if we consider number of total flights to indicate airport size/scale), we notice the percentages of flight delayed (shown in tooltip) varies across airport sizes and that larger airport size doesn't necessarily mean greater average delays and smaller airport size doesn't necessarily mean smaller average delays.
+          Overall, (if we consider number of total flights to indicate airport size/scale), we notice the percentages of flight delayed (shown in tooltip) varies across airport sizes and that larger airport size doesn't necessarily mean greater delays and smaller airport size doesn't necessarily mean smaller delays.
         </p>
+     
 
 
         <iframe class="chart-frame" data-src="map.html"
