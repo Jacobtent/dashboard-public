@@ -237,11 +237,9 @@
                     d.percentage = d.delays / d.flights * 100;
                 });
 
-                airlineData.sort((a, b) => b.flights - a.flights);
+                airlineData.sort((a, b) => b.percentage - a.percentage);
 
                 const topAirlines = airlineData.slice(0, 10);
-
-                topAirlines.sort((a, b) => b.percentage - a.percentage);
 
                 x.domain(topAirlines.map(d => d.carrier));
 
