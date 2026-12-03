@@ -80,7 +80,9 @@ d3.csv("data/df_airport.csv", d => ({
 d3.csv("data/df_origin_destination.csv", d=>({
   ORIGIN_AIRPORT_ID: d.ORIGIN_AIRPORT_ID,
   DEST_AIRPORT_ID: d.DEST_AIRPORT_ID,
-  ROUTE_AVG_DEP_DELAY: +d.ROUTE_AVG_DEP_DELAY
+  ROUTE_AVG_DEP_DELAY: +d.ROUTE_AVG_DEP_DELAY,
+  ROUTE_TOTAL_FLIGHTS: +d.ROUTE_TOTAL_FLIGHTS,
+  ROUTE_NUM_DEP_DEL: +d.ROUTE_NUM_DEP_DEL
 }))]
 
 //process data for df_airport and df_origin_destination
@@ -92,13 +94,42 @@ function processData(values) {
   let airports = values[0];
   let flights  = values[1];
 
+  // Compute one-line weighted expected departure delay per flight for airports:
+  // Score_i = (N_i * E_i + m * E_0) / (N_i + m), where E_i = (D_i / N_i) * avg_delay_i
+  const priorAirportFlights = 5000;
+  const totalFlightsAll = d3.sum(airports, d => d.ORIGIN_TOTAL_FLIGHTS);
+  const totalExpectedDelayAll = d3.sum(airports, d => d.ORIGIN_NUM_DEP_DEL * d.ORIGIN_AVG_DEP_DELAY);
+  const globalExpectedDelay = totalFlightsAll > 0 ? totalExpectedDelayAll / totalFlightsAll : 0;
+
   airports.forEach(d => {
     //set coordinates to match topojson projection
     const coords_origin = projection([d.ORIGIN_LONGITUDE,d.ORIGIN_LATITUDE]);
     d.x = coords_origin[0]
     d.y = coords_origin[1]
 
+    const rawExpectedDelay = d.ORIGIN_TOTAL_FLIGHTS > 0
+      ? (d.ORIGIN_NUM_DEP_DEL / d.ORIGIN_TOTAL_FLIGHTS) * d.ORIGIN_AVG_DEP_DELAY
+      : globalExpectedDelay;
+    d.EXPECTED_DEP_DELAY = (d.ORIGIN_TOTAL_FLIGHTS * rawExpectedDelay + priorAirportFlights * globalExpectedDelay)
+      / (d.ORIGIN_TOTAL_FLIGHTS + priorAirportFlights);
+
     d.flights = []; //to keep track of flights
+  });
+
+  // Compute matching weighted expected departure delay per flight for routes
+  const priorRouteFlights = 500;
+  const totalRouteFlightsAll = d3.sum(flights, d => d.ROUTE_TOTAL_FLIGHTS);
+  const totalRouteExpectedDelayAll = d3.sum(flights, d => d.ROUTE_NUM_DEP_DEL * Math.max(0, d.ROUTE_AVG_DEP_DELAY));
+  const globalRouteExpectedDelay = totalRouteFlightsAll > 0
+    ? totalRouteExpectedDelayAll / totalRouteFlightsAll
+    : globalExpectedDelay;
+
+  flights.forEach(d => {
+    const rawRouteExpected = d.ROUTE_TOTAL_FLIGHTS > 0
+      ? (d.ROUTE_NUM_DEP_DEL / d.ROUTE_TOTAL_FLIGHTS) * Math.max(0, d.ROUTE_AVG_DEP_DELAY)
+      : globalRouteExpectedDelay;
+    d.ROUTE_EXPECTED_DEP_DELAY = (d.ROUTE_TOTAL_FLIGHTS * rawRouteExpected + priorRouteFlights * globalRouteExpectedDelay)
+      / (d.ROUTE_TOTAL_FLIGHTS + priorRouteFlights);
   });
 
   console.log("airports: " + airports.length);
@@ -168,8 +199,8 @@ function drawAirports(airports) {
   const extent = d3.extent(airports, d => d.ORIGIN_TOTAL_FLIGHTS);
   airportScale.domain(extent);
 
-  //get domain for color scale for avg delays
-  const delay_domain = d3.extent(airports, d => d.ORIGIN_AVG_DEP_DELAY);
+  //get domain for color scale for weighted expected departure delay
+  const delay_domain = d3.extent(airports, d => d.EXPECTED_DEP_DELAY);
   colorScale.domain(delay_domain);
 
   console.log(delay_domain)
@@ -182,7 +213,7 @@ function drawAirports(airports) {
       .attr("cx", d => d.x) 
       .attr("cy", d => d.y)
       .attr("class", "airport")
-      .style("fill", d => colorScale(d.ORIGIN_AVG_DEP_DELAY))
+      .style("fill", d => colorScale(d.EXPECTED_DEP_DELAY))
       .each(function(d) {
         // adds the circle object to our airport
         // makes it fast to select airports on hover
@@ -247,8 +278,8 @@ function addColorLegend(){
     }) {
       if (i === 0 || i == genLength - 1)
       {
-        generatedLabels[0] = d3.format("d")(generatedLabels[0]) //round delay time
-        generatedLabels[genLength - 1] = d3.format("d")(generatedLabels[genLength - 1]) //round delay time
+        generatedLabels[0] = d3.format(".1f")(generatedLabels[0])
+        generatedLabels[genLength - 1] = d3.format(".1f")(generatedLabels[genLength - 1])
         return generatedLabels[i]
       }
       
@@ -267,7 +298,7 @@ function addColorLegend(){
       .attr("transform", "translate(13)")
       .attr("y", -10 + airportScale(100))
       .attr("dy", "-0.07em")
-      .text("Average Departure Delay (min)")
+      .text("Expected Delay (min/flight)")
       .style("font", "13px sans-serif")
       .attr("font-weight", "bold");
 
@@ -340,8 +371,9 @@ defs.selectAll("clipPath")
       .style("opacity", 1) 
       .html(`
         <strong style="margin:0; font-size: 15px;">Airport: ${airport.ORIGIN_AIRPORT_NAME}</strong>
-        <p style="margin:0; font-size: 13px;">Total Flights: ${airport.ORIGIN_TOTAL_FLIGHTS}</p>
-        <p style="margin:0; font-size: 13px;">Avg Departure Delay: ${d3.format("d")(airport.ORIGIN_AVG_DEP_DELAY)} min</p>
+        <p style="margin:0; font-size: 13px;">Total Flights: ${d3.format(",")(airport.ORIGIN_TOTAL_FLIGHTS)}</p>
+        <p style="margin:0; font-size: 13px;">Expected Delay Score: ${d3.format(".1f")(airport.EXPECTED_DEP_DELAY)} min/flight</p>
+        <p style="margin:0; font-size: 13px;">Avg Delay (when delayed): ${d3.format("d")(airport.ORIGIN_AVG_DEP_DELAY)} min</p>
         <p style="margin:0; font-size: 13px;">% of Flights Delayed: ${d3.format("d")(((airport.ORIGIN_NUM_DEP_DEL)/(airport.ORIGIN_TOTAL_FLIGHTS)) * 100)}%</p>
       `);
   
@@ -401,7 +433,7 @@ function drawFlights(airports, flights) {
     .append("path")
     .attr("d", line)
     .attr("class", "flight")
-    .style("stroke", d => colorScale(d.avgDepDelay))
+    .style("stroke", d => colorScale(d.expectedDepDelay))
     .each(function(d) {
       // adds the path object to our source airport
       // makes it fast to select outgoing paths
@@ -469,6 +501,7 @@ function generateSegments(nodes, links) {
 
     local.push(d.target);
     local.avgDepDelay = d.ROUTE_AVG_DEP_DELAY;
+    local.expectedDepDelay = d.ROUTE_EXPECTED_DEP_DELAY;
 
     // add last link to target node
     bundle.links.push({
