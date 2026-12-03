@@ -540,8 +540,95 @@ function formatAirportLabel(airport) {
   return `${airport.ORIGIN_CITY_NAME} — ${airport.ORIGIN_AIRPORT_NAME}`;
 }
 
-// Dijkstra's algorithm to find the route minimizing total average departure delay
-function findMinDelayRoute(startId, endId, adjacency) {
+// Precompute smoothed airport & route risk metrics combining delay probability,
+// delay severity, and hub recovery capacity.
+function buildRiskGraph(airports, flights) {
+  const priorAirportFlights = 5000;
+  const priorRouteFlights = 500;
+
+  const totalFlights = d3.sum(airports, d => d.ORIGIN_TOTAL_FLIGHTS);
+  const totalDelayed = d3.sum(airports, d => d.ORIGIN_NUM_DEP_DEL);
+  const totalDelayedMinutes = d3.sum(airports, d => d.ORIGIN_NUM_DEP_DEL * d.ORIGIN_AVG_DEP_DELAY);
+
+  const p0 = totalFlights > 0 ? totalDelayed / totalFlights : 0.188;
+  const mu0 = totalDelayed > 0 ? totalDelayedMinutes / totalDelayed : 30.5;
+  const e0 = totalFlights > 0 ? totalDelayedMinutes / totalFlights : p0 * mu0;
+  const maxAirportFlights = d3.max(airports, d => d.ORIGIN_TOTAL_FLIGHTS) || 1;
+  const logMaxFlights = Math.log10(Math.max(10, maxAirportFlights));
+
+  const airportStats = new Map();
+  airports.forEach(a => {
+    const n = a.ORIGIN_TOTAL_FLIGHTS;
+    const del = a.ORIGIN_NUM_DEP_DEL;
+    const mu = Math.max(0, a.ORIGIN_AVG_DEP_DELAY);
+    const rawExpected = n > 0 ? (del / n) * mu : e0;
+
+    const pSmoothed = (del + priorAirportFlights * p0) / (n + priorAirportFlights);
+    const eSmoothed = (n * rawExpected + priorAirportFlights * e0) / (n + priorAirportFlights);
+    // 0 for largest hubs (~3M flights), higher for tiny airports with scarce rebooking options
+    const hubLack = Math.max(0, 1 - Math.log10(Math.max(10, n)) / logMaxFlights);
+
+    airportStats.set(a.ORIGIN_AIRPORT_ID, {
+      pSmoothed,
+      eSmoothed,
+      hubLack
+    });
+  });
+
+  const adjacency = new Map();
+  const directLookup = new Map();
+
+  flights.forEach(f => {
+    if (!f.source || !f.target) return;
+    const uStat = airportStats.get(f.ORIGIN_AIRPORT_ID);
+    const vStat = airportStats.get(f.DEST_AIRPORT_ID);
+    if (!uStat || !vStat) return;
+
+    const nf = f.ROUTE_TOTAL_FLIGHTS || 0;
+    const nd = f.ROUTE_NUM_DEP_DEL || 0;
+    const mu = Math.max(0, f.ROUTE_AVG_DEP_DELAY || 0);
+
+    // Airport baseline for this leg: 70% origin departure reliability + 30% destination congestion
+    const pBase = 0.7 * uStat.pSmoothed + 0.3 * vStat.pSmoothed;
+    const eBase = 0.7 * uStat.eSmoothed + 0.3 * vStat.eSmoothed;
+
+    // Smooth route stats toward the origin/destination airport baseline
+    const rawRouteExpected = nf > 0 ? (nd / nf) * mu : eBase;
+    const pRoute = (nd + priorRouteFlights * pBase) / (nf + priorRouteFlights);
+    const eRoute = (nf * rawRouteExpected + priorRouteFlights * eBase) / (nf + priorRouteFlights);
+
+    // Effective leg delay probability & expected delay (65% individual route + 35% airports)
+    const pLeg = Math.min(0.95, Math.max(0.01, 0.65 * pRoute + 0.35 * pBase));
+    const eLeg = 0.65 * eRoute + 0.35 * eBase;
+
+    // Additive leg risk: combines cumulative log-survival (-ln(1 - p) * mu0) and expected delay minutes
+    const legRisk = 0.5 * (-Math.log(1 - pLeg) * mu0) + 0.5 * eLeg;
+
+    const edge = {
+      originId: f.ORIGIN_AIRPORT_ID,
+      destId: f.DEST_AIRPORT_ID,
+      pLeg,
+      eLeg,
+      legRisk,
+      flights: nf
+    };
+
+    if (!adjacency.has(f.ORIGIN_AIRPORT_ID)) {
+      adjacency.set(f.ORIGIN_AIRPORT_ID, []);
+    }
+    adjacency.get(f.ORIGIN_AIRPORT_ID).push(edge);
+    directLookup.set(`${f.ORIGIN_AIRPORT_ID}->${f.DEST_AIRPORT_ID}`, edge);
+  });
+
+  return { airportStats, adjacency, directLookup };
+}
+
+// Dijkstra's algorithm minimizing compound trip risk (leg risks + layover hub exposure).
+// Optional opts: { excludeDirect: boolean, bannedNodes: Set<string> }
+function findLowestRiskRoute(startId, endId, adjacency, airportStats, opts = {}) {
+  const excludeDirect = Boolean(opts.excludeDirect);
+  const bannedNodes = opts.bannedNodes || new Set();
+
   const dist = new Map();
   const prev = new Map();
   const visited = new Set();
@@ -561,14 +648,20 @@ function findMinDelayRoute(startId, endId, adjacency) {
     if (u === null || u === endId) break;
     visited.add(u);
 
+    // Connecting through an intermediate airport u adds missed-connection & hub-recovery risk
+    let layoverRisk = 0;
+    if (u !== startId) {
+      const uStat = airportStats.get(u);
+      layoverRisk = uStat ? (0.35 * uStat.eSmoothed + 4.0 * uStat.hubLack) : 3.0;
+    }
+
     const neighbors = adjacency.get(u) || [];
-    const stopPenalty = u === startId ? 0 : 15;
     for (const edge of neighbors) {
       if (visited.has(edge.destId)) continue;
-      // Non-negative leg delay + 15 min connection penalty per layover
-      // so the algorithm avoids unrealistic multi-stop zigzags.
-      const weight = Math.max(0, edge.delay) + stopPenalty + 0.001;
-      const alt = best + weight;
+      if (excludeDirect && u === startId && edge.destId === endId) continue;
+      if (edge.destId !== endId && bannedNodes.has(edge.destId)) continue;
+
+      const alt = best + layoverRisk + edge.legRisk;
       if (alt < (dist.get(edge.destId) ?? Infinity)) {
         dist.set(edge.destId, alt);
         prev.set(edge.destId, { from: u, edge });
@@ -588,10 +681,19 @@ function findMinDelayRoute(startId, endId, adjacency) {
     curr = step.from;
   }
 
-  return { nodeIds, edges };
+  const cumulativeDelayProb = 1 - edges.reduce((surv, e) => surv * (1 - e.pLeg), 1);
+  const totalExpectedDelay = edges.reduce((sum, e) => sum + e.eLeg, 0);
+
+  return {
+    nodeIds,
+    edges,
+    totalRisk: dist.get(endId),
+    cumulativeDelayProb,
+    totalExpectedDelay
+  };
 }
 
-// Wire up source/destination inputs and highlight the minimum-delay route on the map
+// Wire up source/destination inputs and highlight the lowest-risk route on the map
 function setupRouteFinder(airports, flights, airportById, flightPathByKey) {
   const sourceInput = document.getElementById("source-airport");
   const destInput = document.getElementById("dest-airport");
@@ -616,22 +718,7 @@ function setupRouteFinder(airports, flights, airportById, flightPathByKey) {
     datalist.appendChild(opt);
   });
 
-  // Build directed adjacency list and direct-flight lookup
-  const adjacency = new Map();
-  const directLookup = new Map();
-  flights.forEach(f => {
-    if (!f.source || !f.target) return;
-    if (!adjacency.has(f.ORIGIN_AIRPORT_ID)) {
-      adjacency.set(f.ORIGIN_AIRPORT_ID, []);
-    }
-    const edge = {
-      originId: f.ORIGIN_AIRPORT_ID,
-      destId: f.DEST_AIRPORT_ID,
-      delay: f.ROUTE_AVG_DEP_DELAY
-    };
-    adjacency.get(f.ORIGIN_AIRPORT_ID).push(edge);
-    directLookup.set(`${f.ORIGIN_AIRPORT_ID}->${f.DEST_AIRPORT_ID}`, edge);
-  });
+  const { airportStats, adjacency, directLookup } = buildRiskGraph(airports, flights);
 
   function resolveAirport(rawValue) {
     const query = rawValue.trim().toLowerCase();
@@ -642,12 +729,16 @@ function setupRouteFinder(airports, flights, airportById, flightPathByKey) {
     ) || null;
   }
 
-  function clearRoute() {
+  function clearMapHighlights() {
     g.flights.selectAll("path.flight.route-highlight")
       .classed("route-highlight", false);
     g.airports.selectAll("circle.airport.route-node")
       .classed("route-node", false);
     g.routeLabels.selectAll("*").remove();
+  }
+
+  function clearRoute() {
+    clearMapHighlights();
     summaryEl.hidden = true;
     summaryEl.classList.remove("error");
     summaryEl.innerHTML = "";
@@ -658,6 +749,96 @@ function setupRouteFinder(airports, flights, airportById, flightPathByKey) {
     summaryEl.hidden = false;
     summaryEl.classList.add("error");
     summaryEl.textContent = msg;
+  }
+
+  function drawRouteOnMap(route) {
+    clearMapHighlights();
+
+    route.edges.forEach(edge => {
+      const pathEl = flightPathByKey.get(`${edge.originId}->${edge.destId}`);
+      if (pathEl) {
+        d3.select(pathEl)
+          .classed("route-highlight", true)
+          .raise();
+      }
+    });
+
+    const routeNodes = route.nodeIds.map(nid => airportById.get(nid));
+    routeNodes.forEach((node, idx) => {
+      if (!node) return;
+      d3.select(node.bubble)
+        .classed("route-node", true)
+        .raise();
+
+      const tag = idx === 0
+        ? `Origin: ${node.ORIGIN_CITY_NAME}`
+        : idx === routeNodes.length - 1
+          ? `Dest: ${node.ORIGIN_CITY_NAME}`
+          : `Stop ${idx}: ${node.ORIGIN_CITY_NAME}`;
+
+      g.routeLabels.append("text")
+        .attr("class", "route-label")
+        .attr("x", node.x + 10)
+        .attr("y", node.y - 10)
+        .text(tag);
+    });
+  }
+
+  function formatRoutePath(route) {
+    return route.nodeIds.map(id => airportById.get(id).ORIGIN_CITY_NAME).join(" → ");
+  }
+
+  function renderSummary(primary, alternative, altRoleLabel, showingAlt) {
+    const active = showingAlt && alternative ? alternative : primary;
+    drawRouteOnMap(active);
+
+    const stops = active.edges.length - 1;
+    const stopLabel = stops === 0 ? "Nonstop" : stops === 1 ? "1 stop" : `${stops} stops`;
+    const rolePrefix = showingAlt ? "Viewing Alternative" : "Recommended Lowest-Risk Route";
+
+    const legDescriptions = active.edges.map(e => {
+      const fromCity = airportById.get(e.originId).ORIGIN_CITY_NAME;
+      const toCity = airportById.get(e.destId).ORIGIN_CITY_NAME;
+      return `${fromCity} → ${toCity} (${d3.format(".1f")(e.pLeg * 100)}% delay chance, ${d3.format(".1f")(e.eLeg)} expected min)`;
+    });
+
+    let altHtml = "";
+    if (alternative) {
+      const other = showingAlt ? primary : alternative;
+      const otherLabel = showingAlt ? "Recommended route" : altRoleLabel;
+      const btnText = showingAlt ? "Show recommended on map" : "Preview alternative on map";
+      altHtml = `
+        <div class="route-alt">
+          <strong>${otherLabel}:</strong> ${formatRoutePath(other)}
+          (Risk Score: ${d3.format(".1f")(other.totalRisk)} ·
+          Trip Delay Chance: ${d3.format(".1f")(other.cumulativeDelayProb * 100)}% ·
+          Expected Delay: ${d3.format(".1f")(other.totalExpectedDelay)} min)
+          <button type="button" class="alt-toggle-btn" id="toggle-alt-route-btn">${btnText}</button>
+        </div>
+      `;
+    } else if (stops > 0) {
+      altHtml = `<div class="route-alt">No nonstop flight in dataset for this pair.</div>`;
+    }
+
+    summaryEl.hidden = false;
+    summaryEl.classList.remove("error");
+    summaryEl.innerHTML = `
+      <div>
+        <strong>${rolePrefix} (${stopLabel})</strong> —
+        Trip Risk Score: <strong>${d3.format(".1f")(active.totalRisk)}</strong> &nbsp;·&nbsp;
+        Cumulative Delay Chance: <strong>${d3.format(".1f")(active.cumulativeDelayProb * 100)}%</strong> &nbsp;·&nbsp;
+        Expected Delay: <strong>${d3.format(".1f")(active.totalExpectedDelay)} min</strong>
+      </div>
+      <div class="route-legs">${legDescriptions.join(" &nbsp;|&nbsp; ")}</div>
+      ${altHtml}
+    `;
+
+    const toggleBtn = document.getElementById("toggle-alt-route-btn");
+    if (toggleBtn) {
+      toggleBtn.addEventListener("click", () => {
+        renderSummary(primary, alternative, altRoleLabel, !showingAlt);
+      });
+    }
   }
 
   function runRouteSearch() {
@@ -677,76 +858,40 @@ function setupRouteFinder(airports, flights, airportById, flightPathByKey) {
     sourceInput.value = formatAirportLabel(source);
     destInput.value = formatAirportLabel(dest);
 
-    const result = findMinDelayRoute(
-      source.ORIGIN_AIRPORT_ID,
-      dest.ORIGIN_AIRPORT_ID,
-      adjacency
-    );
+    const startId = source.ORIGIN_AIRPORT_ID;
+    const endId = dest.ORIGIN_AIRPORT_ID;
 
-    if (!result) {
+    const primary = findLowestRiskRoute(startId, endId, adjacency, airportStats);
+    if (!primary) {
       showError(`No route found between ${source.ORIGIN_CITY_NAME} and ${dest.ORIGIN_CITY_NAME}.`);
       return;
     }
 
-    clearRoute();
-
-    // Highlight route segments
-    result.edges.forEach(edge => {
-      const pathEl = flightPathByKey.get(`${edge.originId}->${edge.destId}`);
-      if (pathEl) {
-        d3.select(pathEl)
-          .classed("route-highlight", true)
-          .raise();
+    // Compute a meaningful comparison alternative (best 1-stop vs nonstop, or runner-up hub)
+    let alternative = null;
+    let altRoleLabel = "";
+    if (primary.edges.length === 1) {
+      alternative = findLowestRiskRoute(startId, endId, adjacency, airportStats, { excludeDirect: true });
+      altRoleLabel = "Best connecting alternative";
+    } else {
+      const directEdge = directLookup.get(`${startId}->${endId}`);
+      if (directEdge) {
+        alternative = {
+          nodeIds: [startId, endId],
+          edges: [directEdge],
+          totalRisk: directEdge.legRisk,
+          cumulativeDelayProb: directEdge.pLeg,
+          totalExpectedDelay: directEdge.eLeg
+        };
+        altRoleLabel = "Nonstop option";
+      } else {
+        const intermediateNodes = new Set(primary.nodeIds.slice(1, -1));
+        alternative = findLowestRiskRoute(startId, endId, adjacency, airportStats, { bannedNodes: intermediateNodes });
+        altRoleLabel = "Runner-up connecting hub";
       }
-    });
-
-    // Highlight route airports and add map labels
-    const routeNodes = result.nodeIds.map(nid => airportById.get(nid));
-    routeNodes.forEach((node, idx) => {
-      if (!node) return;
-      d3.select(node.bubble)
-        .classed("route-node", true)
-        .raise();
-
-      const tag = idx === 0
-        ? `Origin: ${node.ORIGIN_CITY_NAME}`
-        : idx === routeNodes.length - 1
-          ? `Dest: ${node.ORIGIN_CITY_NAME}`
-          : `Stop ${idx}: ${node.ORIGIN_CITY_NAME}`;
-
-      g.routeLabels.append("text")
-        .attr("class", "route-label")
-        .attr("x", node.x + 10)
-        .attr("y", node.y - 10)
-        .text(tag);
-    });
-
-    // Build summary text
-    const totalDelay = result.edges.reduce((sum, e) => sum + Math.max(0, e.delay), 0);
-    const legDescriptions = result.edges.map(e => {
-      const fromCity = airportById.get(e.originId).ORIGIN_CITY_NAME;
-      const toCity = airportById.get(e.destId).ORIGIN_CITY_NAME;
-      return `${fromCity} → ${toCity} (${d3.format(".1f")(e.delay)} min)`;
-    });
-
-    const stops = result.edges.length - 1;
-    const stopLabel = stops === 0 ? "Direct flight" : stops === 1 ? "1 stop" : `${stops} stops`;
-
-    let comparisonNote = "";
-    const directEdge = directLookup.get(`${source.ORIGIN_AIRPORT_ID}->${dest.ORIGIN_AIRPORT_ID}`);
-    if (stops > 0 && directEdge) {
-      const saved = Math.max(0, directEdge.delay) - totalDelay;
-      comparisonNote = ` · Direct flight averages ${d3.format(".1f")(directEdge.delay)} min (saves ${d3.format(".1f")(saved)} min)`;
-    } else if (stops > 0) {
-      comparisonNote = " · No direct flight in dataset";
     }
 
-    summaryEl.hidden = false;
-    summaryEl.classList.remove("error");
-    summaryEl.innerHTML = `
-      <strong>Minimum-Delay Route (${stopLabel}, Total Avg Delay: ${d3.format(".1f")(totalDelay)} min)${comparisonNote}</strong><br>
-      ${legDescriptions.join(" &nbsp;|&nbsp; ")}
-    `;
+    renderSummary(primary, alternative, altRoleLabel, false);
   }
 
   findBtn.addEventListener("click", runRouteSearch);

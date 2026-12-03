@@ -144,14 +144,42 @@ h4 { margin-top: 0px;}
 
 .route-summary {
   margin: 6px auto 10px;
-  max-width: 960px;
-  padding: 8px 14px;
+  max-width: 980px;
+  padding: 10px 16px;
   border-radius: 6px;
   background: #eff6ff;
   border: 1px solid #bfdbfe;
   color: #1e3a8a;
   font-size: 13px;
-  line-height: 1.5;
+  line-height: 1.55;
+}
+
+.route-summary .route-legs {
+  margin-top: 3px;
+  color: #1e293b;
+}
+
+.route-summary .route-alt {
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px dashed #bfdbfe;
+  font-size: 12px;
+  color: #475569;
+}
+
+.route-summary .alt-toggle-btn {
+  margin-left: 8px;
+  padding: 2px 8px;
+  font-size: 11px;
+  border-radius: 4px;
+  border: 1px solid #93c5fd;
+  background: #ffffff;
+  color: #1d4ed8;
+  cursor: pointer;
+}
+
+.route-summary .alt-toggle-btn:hover {
+  background: #dbeafe;
 }
 
 .route-summary.error {
